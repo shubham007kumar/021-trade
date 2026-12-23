@@ -6,11 +6,13 @@ import { formatINR } from "@/lib/money";
 import { portfolioStore } from "@/lib/store/portfolioStore";
 
 const pushMock = vi.fn();
+const prefetchMock = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({
     push: pushMock,
     replace: vi.fn(),
+    prefetch: prefetchMock,
   }),
 }));
 
@@ -95,6 +97,9 @@ describe("OrderTicket", () => {
       status: "EXECUTED",
     });
     expect(pushMock).toHaveBeenCalledTimes(1);
-    expect(pushMock).toHaveBeenCalledWith(`/orders/${orders[0].id}`);
+    expect(pushMock).toHaveBeenCalledWith(
+      `/orders/confirm?id=${encodeURIComponent(orders[0].id)}`
+    );
+    expect(screen.getByRole("button", { name: "Order Executed" })).toBeDisabled();
   });
 });

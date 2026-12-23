@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ChevronDown, Loader2, Wallet } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronDown, Loader2, Wallet } from "lucide-react";
 import { LiveChangeCell, LiveLtpCell } from "@/components/market/LivePriceCell";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -44,10 +44,21 @@ export function OrderTicket({
   const [side, setSide] = useState<OrderSide>(initialSide);
   const [qtyInput, setQtyInput] = useState<string>("1");
   const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [submitState, setSubmitState] = useState<"idle" | "submitting" | "executed">("idle");
+  const isLoading = submitState !== "idle";
 
   const submitLockRef = useRef(false);
   const idempotencyKeyRef = useRef<string>(createIdempotencyKey());
+  const navFallbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    router.prefetch("/orders/confirm");
+    return () => {
+      if (navFallbackTimerRef.current !== null) {
+        window.clearTimeout(navFallbackTimerRef.current);
+      }
+    };
+  }, [router]);
 
   const quote = useStockQuote(symbol);
   const portfolio = usePortfolio();
@@ -127,7 +138,7 @@ export function OrderTicket({
     }
 
     setError(null);
-    setIsLoading(true);
+    setSubmitState("submitting");
 
     const result = portfolioStore.executeOrder({
       symbol,
@@ -138,14 +149,26 @@ export function OrderTicket({
 
     if (!result.ok) {
       setError(result.error);
-      setIsLoading(false);
+      setSubmitState("idle");
       submitLockRef.current = false;
       idempotencyKeyRef.current = createIdempotencyKey();
       return;
     }
 
-    // Keep lock active while navigating so accidental double-clicks can never submit twice
-    router.push(`/orders/${result.order.id}`);
+    // Order is already executed synchronously — show clear executed state while navigating
+    setSubmitState("executed");
+    router.push(`/orders/confirm?id=${encodeURIComponent(result.order.id)}`);
+
+    // Safety net: unlock cleanly if route transition is ever cancelled or stalls
+    if (navFallbackTimerRef.current !== null) {
+      window.clearTimeout(navFallbackTimerRef.current);
+    }
+    navFallbackTimerRef.current = window.setTimeout(() => {
+      submitLockRef.current = false;
+      idempotencyKeyRef.current = createIdempotencyKey();
+      setSubmitState("idle");
+      navFallbackTimerRef.current = null;
+    }, 4000);
   };
 
   return (
@@ -408,10 +431,10 @@ export function OrderTicket({
             type="submit"
             variant={side === "BUY" ? "buy" : "sell"}
             disabled={isLoading}
-            aria-busy={isLoading || undefined}
+            aria-busy={submitState === "submitting" || undefined}
             className="h-10 w-full text-[13px] font-semibold"
           >
-            {isLoading ? (
+            {submitState === "submitting" ? (
               <>
                 <Loader2
                   className="h-4 w-4 shrink-0 animate-spin"
@@ -419,6 +442,15 @@ export function OrderTicket({
                   aria-hidden="true"
                 />
                 <span>Submitting Order…</span>
+              </>
+            ) : submitState === "executed" ? (
+              <>
+                <CheckCircle2
+                  className="h-4 w-4 shrink-0"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <span>Order Executed</span>
               </>
             ) : (
               <span>

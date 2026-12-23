@@ -109,7 +109,7 @@ export function OrdersTable({
                 >
                   <td className="px-4 py-0">
                     <Link
-                      href={`/orders/${order.id}`}
+                      href={`/orders/confirm?id=${encodeURIComponent(order.id)}`}
                       title={order.id}
                       className="font-mono text-[12px] text-accent-text hover:underline"
                     >

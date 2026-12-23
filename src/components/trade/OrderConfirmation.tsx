@@ -155,7 +155,7 @@ export function OrderConfirmation({ orderId }: OrderConfirmationProps) {
           <div className="flex items-center justify-between gap-4 px-5 py-3">
             <dt className="text-fg-muted">Quantity</dt>
             <dd className="num font-medium text-fg-primary">
-              {formatCompactQty(order.qty)} shares
+              {formatCompactQty(order.qty)} {order.qty === 1 ? "share" : "shares"}
             </dd>
           </div>
           <div className="flex items-center justify-between gap-4 px-5 py-3">
@@ -180,7 +180,7 @@ export function OrderConfirmation({ orderId }: OrderConfirmationProps) {
             <dt className="text-fg-muted">Updated Holding</dt>
             <dd className="num text-right font-medium text-fg-primary">
               {order.holdingQtyAfter > 0
-                ? `${formatCompactQty(order.holdingQtyAfter)} shares @ ${formatINR(order.holdingAvgCostAfterPaise)}`
+                ? `${formatCompactQty(order.holdingQtyAfter)} ${order.holdingQtyAfter === 1 ? "share" : "shares"} @ ${formatINR(order.holdingAvgCostAfterPaise)}`
                 : "0 shares"}
             </dd>
           </div>
