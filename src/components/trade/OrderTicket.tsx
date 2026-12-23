@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { cn } from "@/lib/cn";
 import { useHolding, usePortfolio, useStockQuote } from "@/lib/hooks/useStockSlice";
 import {
+  MINUS_SIGN,
   formatCompactQty,
   formatINR,
   parsePositiveIntegerQty,
@@ -45,20 +46,40 @@ export function OrderTicket({
   const [qtyInput, setQtyInput] = useState<string>("1");
   const [error, setError] = useState<string | null>(null);
   const [submitState, setSubmitState] = useState<"idle" | "submitting" | "executed">("idle");
-  const isLoading = submitState !== "idle";
+  const isSubmitting = submitState === "submitting";
+  const isSubmitDisabled = submitState !== "idle";
 
   const submitLockRef = useRef(false);
   const idempotencyKeyRef = useRef<string>(createIdempotencyKey());
   const navFallbackTimerRef = useRef<number | null>(null);
+  const routerRef = useRef(router);
 
   useEffect(() => {
-    router.prefetch("/orders/confirm");
-    return () => {
+    routerRef.current = router;
+  }, [router]);
+
+  useEffect(() => {
+    routerRef.current.prefetch("/orders/confirm");
+
+    const resetTicketLock = () => {
       if (navFallbackTimerRef.current !== null) {
         window.clearTimeout(navFallbackTimerRef.current);
+        navFallbackTimerRef.current = null;
       }
+      submitLockRef.current = false;
+      idempotencyKeyRef.current = createIdempotencyKey();
+      setSubmitState((prev) => (prev === "idle" ? prev : "idle"));
     };
-  }, [router]);
+
+    window.addEventListener("pageshow", resetTicketLock);
+
+    return () => {
+      window.removeEventListener("pageshow", resetTicketLock);
+      // Reset when unmounted or hidden by Next.js cacheComponents / React <Activity>
+      // so returning via Back, Holdings, or Orders never shows a disabled form.
+      resetTicketLock();
+    };
+  }, []);
 
   const quote = useStockQuote(symbol);
   const portfolio = usePortfolio();
@@ -168,7 +189,7 @@ export function OrderTicket({
       idempotencyKeyRef.current = createIdempotencyKey();
       setSubmitState("idle");
       navFallbackTimerRef.current = null;
-    }, 4000);
+    }, 1500);
   };
 
   return (
@@ -195,7 +216,7 @@ export function OrderTicket({
                 id="order-symbol"
                 value={symbol}
                 onChange={(e) => handleSymbolSelect(e.target.value)}
-                disabled={isLoading}
+                disabled={isSubmitting}
                 className={cn(
                   "h-9 w-full appearance-none rounded-[6px] border border-border-control bg-surface-2 pl-3 pr-8 text-[13px] font-medium text-fg-primary",
                   "transition-colors hover:border-border-strong",
@@ -243,7 +264,7 @@ export function OrderTicket({
               type="button"
               onClick={() => handleSideSelect("BUY")}
               aria-pressed={side === "BUY"}
-              disabled={isLoading}
+              disabled={isSubmitting}
               className={cn(
                 "h-8 cursor-pointer rounded-[4px] text-[13px] font-semibold transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
@@ -259,7 +280,7 @@ export function OrderTicket({
               type="button"
               onClick={() => handleSideSelect("SELL")}
               aria-pressed={side === "SELL"}
-              disabled={isLoading}
+              disabled={isSubmitting}
               className={cn(
                 "h-8 cursor-pointer rounded-[4px] text-[13px] font-semibold transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
@@ -294,7 +315,7 @@ export function OrderTicket({
               autoComplete="off"
               placeholder="Enter quantity"
               value={qtyInput}
-              disabled={isLoading}
+              disabled={isSubmitting}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? "order-ticket-error" : undefined}
               onChange={(e) => {
@@ -318,7 +339,7 @@ export function OrderTicket({
                   <button
                     key={preset}
                     type="button"
-                    disabled={isLoading}
+                    disabled={isSubmitting}
                     onClick={() => handlePresetClick(preset)}
                     className={cn(
                       "num h-7 cursor-pointer rounded-[6px] border text-[12px] font-medium transition-colors",
@@ -402,7 +423,7 @@ export function OrderTicket({
                     )}
                   >
                     {remainingHeldQty !== null
-                      ? `${formatCompactQty(remainingHeldQty)} ${symbol}`
+                      ? `${remainingHeldQty < 0 ? MINUS_SIGN : ""}${formatCompactQty(Math.abs(remainingHeldQty))} ${symbol}`
                       : "—"}
                   </span>
                 </div>
@@ -430,8 +451,8 @@ export function OrderTicket({
           <Button
             type="submit"
             variant={side === "BUY" ? "buy" : "sell"}
-            disabled={isLoading}
-            aria-busy={submitState === "submitting" || undefined}
+            disabled={isSubmitDisabled}
+            aria-busy={isSubmitting || undefined}
             className="h-10 w-full text-[13px] font-semibold"
           >
             {submitState === "submitting" ? (

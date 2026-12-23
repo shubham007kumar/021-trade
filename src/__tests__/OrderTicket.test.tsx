@@ -101,5 +101,15 @@ describe("OrderTicket", () => {
       `/orders/confirm?id=${encodeURIComponent(orders[0].id)}`
     );
     expect(screen.getByRole("button", { name: "Order Executed" })).toBeDisabled();
+    // Form controls stay interactive (never permanently locked after execution)
+    expect(screen.getByLabelText("Stock")).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "Sell" })).not.toBeDisabled();
+    expect(screen.getByLabelText("Quantity (shares)")).not.toBeDisabled();
+
+    // Returning via bfcache (pageshow) unlocks the submit button cleanly
+    act(() => {
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    expect(screen.getByRole("button", { name: "Buy RELIANCE" })).not.toBeDisabled();
   });
 });
